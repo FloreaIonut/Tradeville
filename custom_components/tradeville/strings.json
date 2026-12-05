@@ -11,7 +11,7 @@
       }
     },
     "error": {
-      "invalid_auth": "Utilizator sau parolă greșită.",
+      "invalid_auth": "Tradeville a refuzat conectarea (vezi răspunsul de mai sus). Dacă scrie „Nu aveți acces la API”, cere activarea accesului API de la Tradeville.",
       "cannot_connect": "Nu mă pot conecta la Tradeville."
     },
     "abort": {
