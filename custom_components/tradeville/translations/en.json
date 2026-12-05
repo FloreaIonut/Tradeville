@@ -1,8 +1,31 @@
 {
   "config": {
-    "step": {"user": {"title": "Cont Tradeville", "description": "Datele de logare din portal.tradeville.ro. Integrarea doar citește contul.", "data": {"username": "Utilizator", "password": "Parolă"}}},
-    "error": {"invalid_auth": "Utilizator sau parolă greșită.", "cannot_connect": "Nu mă pot conecta la Tradeville."},
-    "abort": {"already_configured": "Contul e deja adăugat."}
+    "step": {
+      "user": {
+        "title": "Cont Tradeville",
+        "description": "Utilizatorul de logare din portal.tradeville.ro (nu adresa de email, dacă ai un nume de utilizator separat). Integrarea doar citește contul.\n\n{detail}",
+        "data": {
+          "username": "Utilizator",
+          "password": "Parolă"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Utilizator sau parolă greșită.",
+      "cannot_connect": "Nu mă pot conecta la Tradeville."
+    },
+    "abort": {
+      "already_configured": "Contul e deja adăugat."
+    }
   },
-  "options": {"step": {"init": {"title": "Setări", "data": {"interval": "Actualizare la câte minute"}}}}
+  "options": {
+    "step": {
+      "init": {
+        "title": "Setări",
+        "data": {
+          "interval": "Actualizare la câte minute"
+        }
+      }
+    }
+  }
 }

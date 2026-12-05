@@ -21,6 +21,7 @@ class TradevilleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         errors: dict[str, str] = {}
+        detail = ""
         if user_input is not None:
             await self.async_set_unique_id(user_input[CONF_USERNAME].lower())
             self._abort_if_unique_id_configured()
@@ -29,13 +30,17 @@ class TradevilleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             try:
                 await client.fetch()
-            except TradevilleAuthError:
+            except TradevilleAuthError as err:
                 errors["base"] = "invalid_auth"
-            except TradevilleError:
+                detail = f"Răspuns Tradeville: {err}"
+            except TradevilleError as err:
                 errors["base"] = "cannot_connect"
+                detail = f"Eroare: {err}"
             else:
                 return self.async_create_entry(title=f"Tradeville ({user_input[CONF_USERNAME]})", data=user_input)
-        return self.async_show_form(step_id="user", data_schema=SCHEMA, errors=errors)
+        return self.async_show_form(
+            step_id="user", data_schema=SCHEMA, errors=errors, description_placeholders={"detail": detail}
+        )
 
     async def async_step_reauth(self, entry_data: dict[str, Any]):
         return await self.async_step_user()

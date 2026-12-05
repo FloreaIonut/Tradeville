@@ -4,9 +4,13 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import logging
+
 import aiohttp
 
 from .const import WS_PROTOCOL, WS_URL
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class TradevilleError(Exception):
@@ -49,8 +53,9 @@ class TradevilleClient:
                 WS_URL, protocols=[WS_PROTOCOL], timeout=aiohttp.ClientWSTimeout(ws_close=20)
             ) as ws:
                 r = await self._call(ws, "login", {"coduser": self._user, "parola": self._password, "demo": False})
-                if not r.get("OK"):
-                    raise TradevilleAuthError(r.get("err") or "login refuzat")
+                if not (r.get("OK") or r.get("ok")):
+                    _LOGGER.warning("Tradeville login refuzat, răspuns: %s", r)
+                    raise TradevilleAuthError(r.get("err") or r.get("error") or str(r)[:300])
                 r = await self._call(ws, "Portfolio", {"data": None})
                 if r.get("OK") is False:
                     raise TradevilleError(r.get("err") or "portofoliu indisponibil")
