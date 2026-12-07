@@ -7,12 +7,13 @@ from typing import Any
 
 import aiohttp
 
-from .const import WS_PROTOCOL, WS_URL
+from .const import QUOTE_FIELDS, WS_PROTOCOL, WS_URL
 
 _LOGGER = logging.getLogger(__name__)
 
 MSG_TIMEOUT = 20  # secunde pentru un răspuns
-TOTAL_TIMEOUT = 60  # secunde pentru toată actualizarea
+TOTAL_TIMEOUT = 60  # secunde pentru login + portofoliu (se adaugă ~1 s pe simbol)
+PACE = 0.6  # pauză între comenzi: Tradeville permite max. 20 de comenzi în 10 secunde
 
 
 class TradevilleError(Exception):
@@ -69,9 +70,10 @@ class TradevilleClient:
                 return data
 
     async def fetch(self, symbols: list[str] | None = None) -> dict[str, Any]:
-        """Login + portofoliu (+ cotații pentru simbolurile cerute)."""
+        """Login + portofoliu + cotații (lista ta + simbolurile din portofoliu)."""
+        symbols = list(symbols or [])
         try:
-            async with asyncio.timeout(TOTAL_TIMEOUT):
+            async with asyncio.timeout(TOTAL_TIMEOUT + len(symbols) + 20):
                 async with self._session.ws_connect(
                     WS_URL, protocols=[WS_PROTOCOL], heartbeat=30, timeout=aiohttp.ClientWSTimeout(ws_close=10)
                 ) as ws:
@@ -84,12 +86,21 @@ class TradevilleClient:
                     r = await self._call(ws, "Portfolio", {"data": None})
                     if r.get("err") or r.get("OK") is False or "data" not in r:
                         raise TradevilleError(f"portofoliu: {_err_text(r)}")
-                    result: dict[str, Any] = {"portfolio": to_rows(r["data"]), "quotes": {}}
-                    for sym in symbols or []:
+                    portfolio = to_rows(r["data"])
+                    result: dict[str, Any] = {"portfolio": portfolio, "quotes": {}}
+                    for row in portfolio:
+                        sym = str(row.get("Symbol") or "").upper()
+                        if row.get("PType") != "B" and sym and sym not in symbols:
+                            symbols.append(sym)
+                    for sym in symbols:
+                        await asyncio.sleep(PACE)
                         q = await self._call(ws, "Symbol", {"symbol": sym})
+                        if q.get("err"):
+                            _LOGGER.debug("Tradeville: simbolul %s nu a putut fi citit: %s", sym, _err_text(q))
+                            continue
                         rows = to_rows(q.get("data"))
                         if rows:
-                            result["quotes"][sym] = rows[0]
+                            result["quotes"][sym] = {k: rows[0].get(k) for k in QUOTE_FIELDS}
                     return result
         except TradevilleError:
             raise

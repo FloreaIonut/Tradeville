@@ -6,6 +6,6 @@
   "documentation": "https://github.com/FloreaIonut/Tradeville",
   "iot_class": "cloud_polling",
   "requirements": [],
-  "version": "0.2.0",
+  "version": "0.3.0",
   "integration_type": "service"
 }

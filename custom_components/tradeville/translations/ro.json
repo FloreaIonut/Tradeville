@@ -29,9 +29,11 @@
   "options": {
     "step": {
       "init": {
-        "title": "Setări",
+        "title": "Setări Tradeville",
+        "description": "Lista de simboluri urmărite, despărțite prin virgulă, scrise ca în Tradeville (ex. H2O, SNP, US.NVDA, DE.VWCE). Maxim 40. Simbolurile din portofoliu se adaugă automat.",
         "data": {
-          "interval": "Actualizare la câte minute"
+          "interval": "Actualizare la câte minute",
+          "simboluri": "Simboluri urmărite (Liste)"
         }
       }
     }

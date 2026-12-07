@@ -12,7 +12,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import TradevilleAuthError, TradevilleClient, TradevilleError
-from .const import CONF_INTERVAL, DEFAULT_INTERVAL, DOMAIN
+from .const import CONF_INTERVAL, CONF_SYMBOLS, DEFAULT_INTERVAL, DEFAULT_SYMBOLS, DOMAIN, parse_symbols
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SENSOR]
@@ -23,9 +23,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async_get_clientsession(hass), entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
     )
 
+    symbols = parse_symbols(entry.options.get(CONF_SYMBOLS, DEFAULT_SYMBOLS))
+
     async def _update():
         try:
-            return await client.fetch()
+            return await client.fetch(symbols)
         except TradevilleAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except TradevilleError as err:
