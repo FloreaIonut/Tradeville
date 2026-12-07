@@ -8,6 +8,13 @@
           "username": "Utilizator",
           "password": "Parolă"
         }
+      },
+      "reauth_confirm": {
+        "title": "Reautentificare Tradeville",
+        "description": "Tradeville a refuzat logarea pentru {user}. Introdu din nou parola.\n\n{detail}",
+        "data": {
+          "password": "Parolă"
+        }
       }
     },
     "error": {
@@ -15,7 +22,8 @@
       "cannot_connect": "Nu mă pot conecta la Tradeville."
     },
     "abort": {
-      "already_configured": "Contul e deja adăugat."
+      "already_configured": "Contul e deja adăugat.",
+      "reauth_successful": "Parola a fost actualizată."
     }
   },
   "options": {

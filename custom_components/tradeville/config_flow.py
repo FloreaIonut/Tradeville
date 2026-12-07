@@ -19,31 +19,51 @@ SCHEMA = vol.Schema({vol.Required(CONF_USERNAME): str, vol.Required(CONF_PASSWOR
 class TradevilleConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
+    async def _test(self, user: str, password: str) -> tuple[dict[str, str], str]:
+        client = TradevilleClient(async_get_clientsession(self.hass), user, password)
+        try:
+            await client.fetch()
+        except TradevilleAuthError as err:
+            return {"base": "invalid_auth"}, f"Răspuns Tradeville: {err}"
+        except TradevilleError as err:
+            return {"base": "cannot_connect"}, f"Eroare: {err}"
+        return {}, ""
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         errors: dict[str, str] = {}
         detail = ""
         if user_input is not None:
-            await self.async_set_unique_id(user_input[CONF_USERNAME].lower())
+            user = user_input[CONF_USERNAME].strip()
+            await self.async_set_unique_id(user.lower())
             self._abort_if_unique_id_configured()
-            client = TradevilleClient(
-                async_get_clientsession(self.hass), user_input[CONF_USERNAME], user_input[CONF_PASSWORD]
-            )
-            try:
-                await client.fetch()
-            except TradevilleAuthError as err:
-                errors["base"] = "invalid_auth"
-                detail = f"Răspuns Tradeville: {err}"
-            except TradevilleError as err:
-                errors["base"] = "cannot_connect"
-                detail = f"Eroare: {err}"
-            else:
-                return self.async_create_entry(title=f"Tradeville ({user_input[CONF_USERNAME]})", data=user_input)
+            errors, detail = await self._test(user, user_input[CONF_PASSWORD])
+            if not errors:
+                return self.async_create_entry(
+                    title=f"Tradeville ({user})", data={CONF_USERNAME: user, CONF_PASSWORD: user_input[CONF_PASSWORD]}
+                )
         return self.async_show_form(
             step_id="user", data_schema=SCHEMA, errors=errors, description_placeholders={"detail": detail}
         )
 
     async def async_step_reauth(self, entry_data: dict[str, Any]):
-        return await self.async_step_user()
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None):
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        detail = ""
+        if user_input is not None:
+            errors, detail = await self._test(entry.data[CONF_USERNAME], user_input[CONF_PASSWORD])
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_PASSWORD: user_input[CONF_PASSWORD]}
+                )
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),
+            errors=errors,
+            description_placeholders={"detail": detail, "user": entry.data[CONF_USERNAME]},
+        )
 
     @staticmethod
     @callback

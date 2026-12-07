@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
-
 import logging
+from typing import Any
 
 import aiohttp
 
@@ -12,13 +11,16 @@ from .const import WS_PROTOCOL, WS_URL
 
 _LOGGER = logging.getLogger(__name__)
 
+MSG_TIMEOUT = 20  # secunde pentru un răspuns
+TOTAL_TIMEOUT = 60  # secunde pentru toată actualizarea
+
 
 class TradevilleError(Exception):
     """Eroare generală de comunicare."""
 
 
 class TradevilleAuthError(TradevilleError):
-    """Utilizator sau parolă greșită."""
+    """Tradeville a refuzat logarea (parolă greșită sau acces API neactivat)."""
 
 
 def to_rows(data: Any) -> list[dict]:
@@ -31,6 +33,15 @@ def to_rows(data: Any) -> list[dict]:
     return []
 
 
+def _safe(msg: dict) -> dict:
+    """Copie a răspunsului fără parametrii trimiși (serverul îi trimite înapoi, cu tot cu parola)."""
+    return {k: v for k, v in msg.items() if k not in ("prm", "data")}
+
+
+def _err_text(msg: dict) -> str:
+    return str(msg.get("err") or msg.get("error") or "răspuns neașteptat")[:200]
+
+
 class TradevilleClient:
     """O conexiune scurtă: login, cereri, închidere."""
 
@@ -39,34 +50,48 @@ class TradevilleClient:
         self._user = user
         self._password = password
 
-    async def _call(self, ws: aiohttp.ClientWebSocketResponse, cmd: str, prm: dict) -> dict:
+    @staticmethod
+    async def _call(ws: aiohttp.ClientWebSocketResponse, cmd: str, prm: dict) -> dict:
         await ws.send_json({"cmd": cmd, "prm": prm})
         while True:
-            msg = await ws.receive_json(timeout=20)
-            if str(msg.get("cmd", "")).lower() == cmd.lower():
-                return msg
+            msg = await ws.receive(timeout=MSG_TIMEOUT)
+            if msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.CLOSING):
+                raise TradevilleError("conexiunea a fost închisă de Tradeville")
+            if msg.type == aiohttp.WSMsgType.ERROR:
+                raise TradevilleError("eroare de conexiune")
+            if msg.type != aiohttp.WSMsgType.TEXT:
+                continue
+            try:
+                data = msg.json()
+            except ValueError:
+                continue
+            if isinstance(data, dict) and str(data.get("cmd", "")).lower() == cmd.lower():
+                return data
 
     async def fetch(self, symbols: list[str] | None = None) -> dict[str, Any]:
         """Login + portofoliu (+ cotații pentru simbolurile cerute)."""
         try:
-            async with self._session.ws_connect(
-                WS_URL, protocols=[WS_PROTOCOL], timeout=aiohttp.ClientWSTimeout(ws_close=20)
-            ) as ws:
-                r = await self._call(ws, "login", {"coduser": self._user, "parola": self._password, "demo": False})
-                if not (r.get("OK") or r.get("ok")):
-                    _LOGGER.warning("Tradeville login refuzat, răspuns: %s", r)
-                    raise TradevilleAuthError(r.get("err") or r.get("error") or str(r)[:300])
-                r = await self._call(ws, "Portfolio", {"data": None})
-                if r.get("OK") is False:
-                    raise TradevilleError(r.get("err") or "portofoliu indisponibil")
-                result: dict[str, Any] = {"portfolio": to_rows(r.get("data")), "quotes": {}}
-                for sym in symbols or []:
-                    q = await self._call(ws, "Symbol", {"symbol": sym})
-                    rows = to_rows(q.get("data"))
-                    if rows:
-                        result["quotes"][sym] = rows[0]
-                return result
+            async with asyncio.timeout(TOTAL_TIMEOUT):
+                async with self._session.ws_connect(
+                    WS_URL, protocols=[WS_PROTOCOL], heartbeat=30, timeout=aiohttp.ClientWSTimeout(ws_close=10)
+                ) as ws:
+                    r = await self._call(
+                        ws, "login", {"coduser": self._user, "parola": self._password, "demo": False}
+                    )
+                    if not (r.get("OK") or r.get("ok")):
+                        _LOGGER.warning("Tradeville a refuzat logarea: %s", _safe(r))
+                        raise TradevilleAuthError(_err_text(r))
+                    r = await self._call(ws, "Portfolio", {"data": None})
+                    if r.get("err") or r.get("OK") is False or "data" not in r:
+                        raise TradevilleError(f"portofoliu: {_err_text(r)}")
+                    result: dict[str, Any] = {"portfolio": to_rows(r["data"]), "quotes": {}}
+                    for sym in symbols or []:
+                        q = await self._call(ws, "Symbol", {"symbol": sym})
+                        rows = to_rows(q.get("data"))
+                        if rows:
+                            result["quotes"][sym] = rows[0]
+                    return result
         except TradevilleError:
             raise
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
-            raise TradevilleError(str(err)) from err
+        except (aiohttp.ClientError, TimeoutError, ValueError, TypeError) as err:
+            raise TradevilleError(f"conexiune: {type(err).__name__}") from err

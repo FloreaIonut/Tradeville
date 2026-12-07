@@ -19,6 +19,8 @@ class TradevillePortfolioSensor(CoordinatorEntity, SensorEntity):
     _attr_name = "Portofoliu"
     _attr_icon = "mdi:briefcase"
     _attr_native_unit_of_measurement = "poziții"
+    # Lista de poziții nu se salvează în istoric (baza de date ar crește la fiecare actualizare).
+    _unrecorded_attributes = frozenset({"pozitii"})
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
